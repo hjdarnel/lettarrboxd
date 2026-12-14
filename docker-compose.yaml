@@ -1,7 +1,21 @@
 services:
-  # Single instance example - watches one list
+  # Import list example - Radarr pulls the list from http://lettarrboxd:3000/
+  # (Settings > Import Lists > Custom Lists). Radarr owns quality profile, root folder,
+  # tags and exclusions, so no Radarr credentials are needed here.
+  # lettarrboxd-list:
+  #   image: ghcr.io/hjdarnel/lettarrboxd:latest
+  #   container_name: lettarrboxd-list
+  #   environment:
+  #     - SYNC_MODE=list
+  #     - LETTERBOXD_URL=https://letterboxd.com/your_username/watchlist/
+  #     - CHECK_INTERVAL_MINUTES=60
+  #   volumes:
+  #     - ./data/list:/data
+  #   restart: unless-stopped
+
+  # Single instance example - watches one list and adds movies to Radarr itself
   lettarrboxd:
-    image: ghcr.io/ryanpag3/lettarrboxd:latest
+    image: ghcr.io/hjdarnel/lettarrboxd:latest
     container_name: lettarrboxd
     environment:
       # Required variables
@@ -26,6 +40,8 @@ services:
       # Optional FlareSolverr proxy for when Letterboxd blocks requests with Cloudflare
       # (uncomment the flaresolverr service below as well)
       # - FLARESOLVERR_URL=http://flaresolverr:8191
+    volumes:
+      - ./data:/data
     restart: unless-stopped
 
   # flaresolverr:
@@ -37,7 +53,7 @@ services:
   # Uncomment the services below to watch multiple lists simultaneously
 
   # lettarrboxd-watchlist:
-  #   image: ghcr.io/ryanpag3/lettarrboxd:latest
+  #   image: ghcr.io/hjdarnel/lettarrboxd:latest
   #   container_name: lettarrboxd-watchlist
   #   environment:
   #     - LETTERBOXD_URL=https://letterboxd.com/your_username/watchlist/
@@ -51,7 +67,7 @@ services:
   #   restart: unless-stopped
 
   # lettarrboxd-criterion:
-  #   image: ghcr.io/ryanpag3/lettarrboxd:latest
+  #   image: ghcr.io/hjdarnel/lettarrboxd:latest
   #   container_name: lettarrboxd-criterion
   #   environment:
   #     - LETTERBOXD_URL=https://letterboxd.com/criterion/list/the-criterion-collection/
@@ -65,7 +81,7 @@ services:
   #   restart: unless-stopped
 
   # lettarrboxd-nolan:
-  #   image: ghcr.io/ryanpag3/lettarrboxd:latest
+  #   image: ghcr.io/hjdarnel/lettarrboxd:latest
   #   container_name: lettarrboxd-nolan
   #   environment:
   #     - LETTERBOXD_URL=https://letterboxd.com/director/christopher-nolan/

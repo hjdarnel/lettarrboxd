@@ -158,6 +158,10 @@ export async function getAllRequiredTagIds(): Promise<number[]> {
 }
 
 export async function upsertMovies(movies: LetterboxdMovie[]): Promise<void> {
+    if (env.SYNC_MODE !== 'push') {
+        throw new Error('upsertMovies called with SYNC_MODE=list');
+    }
+
     const qualityProfileId = await getQualityProfileId(env.RADARR_QUALITY_PROFILE);
 
     if (!qualityProfileId) {

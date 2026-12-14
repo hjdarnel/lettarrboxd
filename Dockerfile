@@ -52,12 +52,11 @@ RUN chown -R lettarrboxd:lettarrboxd /app /data
 # Switch to non-root user
 USER lettarrboxd
 
-# Expose port (optional, for health checks)
+# Radarr import list endpoint
 EXPOSE 3000
 
-# Health check
-HEALTHCHECK --interval=5m --timeout=30s --start-period=5s --retries=3 \
-  CMD node -e "console.log('Health check passed')" || exit 1
+HEALTHCHECK --interval=5m --timeout=30s --start-period=30s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${LIST_SERVER_PORT:-3000}/health" > /dev/null || exit 1
 
 # Start the application
 CMD ["node", "dist/index.js"]

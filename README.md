@@ -66,7 +66,7 @@ docker run -d \
   -e RADARR_QUALITY_PROFILE="HD-1080p" \
   -e RADARR_TAGS="watchlist,must-watch" \
   -e DRY_RUN=false \
-  ghcr.io/ryanpag3/lettarrboxd:latest
+  ghcr.io/hjdarnel/lettarrboxd:latest
 ```
 
 For testing purposes, you can enable dry run mode:
@@ -78,9 +78,46 @@ docker run -d \
   -e RADARR_API_KEY=your_api_key \
   -e RADARR_QUALITY_PROFILE="HD-1080p" \
   -e DRY_RUN=true \
-  ghcr.io/ryanpag3/lettarrboxd:latest
+  ghcr.io/hjdarnel/lettarrboxd:latest
 ```
 See [docker-compose.yaml](./docker-compose.yaml) for complete example.
+
+## Radarr Import List
+
+Lettarrboxd also serves the scraped list over HTTP in the format of Radarr's **Custom Lists** import list, so Radarr can pull it instead of having movies pushed into it. Radarr then owns the quality profile, root folder, tags, monitoring and search options, and you get Radarr's list features:
+
+- **List exclusions**: delete a movie in Radarr with "Add List Exclusion" and it stays gone, without removing it from your Letterboxd list.
+- **Clean Library Level**: optionally unmonitor or remove movies that leave the Letterboxd list.
+
+Set `SYNC_MODE=list` so lettarrboxd stops adding movies itself (otherwise it would re-add excluded movies), and mount `/data`:
+
+```yaml
+lettarrboxd:
+  image: ghcr.io/hjdarnel/lettarrboxd:latest
+  environment:
+    - SYNC_MODE=list
+    - LETTERBOXD_URL=https://letterboxd.com/your_username/watchlist/
+    - CHECK_INTERVAL_MINUTES=60
+  volumes:
+    - ./data:/data
+```
+
+In Radarr, add **Settings → Import Lists → + → Custom Lists** with the list URL `http://lettarrboxd:3000/` and pick the profile, root folder and tags there.
+
+Endpoints:
+
+| Path | Response |
+|------|----------|
+| `GET /` or `GET /list` | `[{ "id": <tmdbId>, "title": "..." }]`. `503` until the first scrape finishes, so Radarr fails the sync instead of seeing an empty list. |
+| `GET /health` | `{ "status": "ok", "scrapedAt": "...", "movies": 123 }` |
+
+Things to know:
+
+- Radarr refreshes a Custom List at most every 12 hours. Use "Update all lists" in Radarr to pull immediately.
+- The scraped list and each film's TMDB id are saved to `DATA_DIR/state.json`. After the first scrape, only the list pages are fetched; film pages are fetched once for new films only. The list is served from this file immediately after a restart.
+- A scrape that removes films, or comes back empty, is held until the next scrape returns the same list. A Cloudflare challenge or half-loaded page can't make Radarr's Clean Library remove your films, at the cost of removals taking one extra check interval.
+- The endpoint has no authentication. It only exposes your public list, but keep port 3000 on your internal Docker network.
+- The endpoint is served in both modes, so `SYNC_MODE=push` (the default) keeps the original behaviour and also exposes the list.
 
 ## Watching Multiple Lists
 
@@ -96,7 +133,7 @@ To monitor multiple Letterboxd lists simultaneously, deploy one lettarrboxd inst
 ```yaml
 services:
   lettarrboxd-watchlist:
-    image: ghcr.io/ryanpag3/lettarrboxd:latest
+    image: ghcr.io/hjdarnel/lettarrboxd:latest
     container_name: lettarrboxd-watchlist
     environment:
       - LETTERBOXD_URL=https://letterboxd.com/your_username/watchlist/
@@ -110,7 +147,7 @@ services:
     restart: unless-stopped
 
   lettarrboxd-criterion:
-    image: ghcr.io/ryanpag3/lettarrboxd:latest
+    image: ghcr.io/hjdarnel/lettarrboxd:latest
     container_name: lettarrboxd-criterion
     environment:
       - LETTERBOXD_URL=https://letterboxd.com/criterion/list/the-criterion-collection/
@@ -124,7 +161,7 @@ services:
     restart: unless-stopped
 
   lettarrboxd-nolan:
-    image: ghcr.io/ryanpag3/lettarrboxd:latest
+    image: ghcr.io/hjdarnel/lettarrboxd:latest
     container_name: lettarrboxd-nolan
     environment:
       - LETTERBOXD_URL=https://letterboxd.com/director/christopher-nolan/
@@ -151,7 +188,7 @@ docker run -d \
   -e RADARR_TAGS="watchlist,personal" \
   -e CHECK_INTERVAL_MINUTES=60 \
   -v ./data/watchlist:/data \
-  ghcr.io/ryanpag3/lettarrboxd:latest
+  ghcr.io/hjdarnel/lettarrboxd:latest
 
 # Watch the Criterion Collection
 docker run -d \
@@ -163,7 +200,7 @@ docker run -d \
   -e RADARR_TAGS="criterion,classics" \
   -e CHECK_INTERVAL_MINUTES=120 \
   -v ./data/criterion:/data \
-  ghcr.io/ryanpag3/lettarrboxd:latest
+  ghcr.io/hjdarnel/lettarrboxd:latest
 
 # Watch Christopher Nolan's filmography
 docker run -d \
@@ -175,7 +212,7 @@ docker run -d \
   -e RADARR_TAGS="nolan,director-filmography" \
   -e CHECK_INTERVAL_MINUTES=1440 \
   -v ./data/nolan:/data \
-  ghcr.io/ryanpag3/lettarrboxd:latest
+  ghcr.io/hjdarnel/lettarrboxd:latest
 ```
 
 ### Best Practices for Multi-List Setup
@@ -214,9 +251,9 @@ docker run -d \
 | Variable | Description | Example |
 |----------|-------------|---------|
 | `LETTERBOXD_URL` | Your Letterboxd list URL | `https://letterboxd.com/moviefan123/watchlist/` |
-| `RADARR_API_URL` | Radarr base URL | `http://radarr:7878` |
-| `RADARR_API_KEY` | Radarr API key | `abc123...` |
-| `RADARR_QUALITY_PROFILE` | Quality profile name in Radarr | `HD-1080p` |
+| `RADARR_API_URL` | Radarr base URL (not needed with `SYNC_MODE=list`) | `http://radarr:7878` |
+| `RADARR_API_KEY` | Radarr API key (not needed with `SYNC_MODE=list`) | `abc123...` |
+| `RADARR_QUALITY_PROFILE` | Quality profile name in Radarr (not needed with `SYNC_MODE=list`) | `HD-1080p` |
 
 ### Optional Environment Variables
 
@@ -232,7 +269,9 @@ docker run -d \
 | `DRY_RUN` | `false` | When `true`, logs what would be added to Radarr without making actual API calls |
 | `FLARESOLVERR_URL` | - | Base URL of a [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) instance, e.g. `http://flaresolverr:8191`. When set, all Letterboxd requests are proxied through it to get past Cloudflare challenges |
 | `FLARESOLVERR_MAX_TIMEOUT` | `60000` | Maximum time in milliseconds FlareSolverr may spend solving a challenge for a single request |
-| `DATA_DIR` | `/data` | Directory for storing application data. You generally do not need to worry about this. |
+| `SYNC_MODE` | `push` | `push` adds movies to Radarr through its API. `list` only serves the [Radarr import list](#radarr-import-list) and never writes to Radarr |
+| `LIST_SERVER_PORT` | `3000` | Port for the Radarr import list endpoint |
+| `DATA_DIR` | `/data` | Where `state.json` (scraped list and TMDB id cache) is stored. Mount it as a volume so it survives container restarts |
 
 ## Development
 

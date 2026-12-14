@@ -255,4 +255,72 @@ describe('env', () => {
     expect(env.FLARESOLVERR_URL).toBeUndefined();
     expect(env.FLARESOLVERR_MAX_TIMEOUT).toBe(60000);
   });
+  it('should default to push mode, port 3000 and ./data', () => {
+    process.env = { ...originalEnv };
+    delete process.env.SYNC_MODE;
+    delete process.env.DATA_DIR;
+    delete process.env.LIST_SERVER_PORT;
+
+    const env = require('./env').default;
+
+    expect(env.SYNC_MODE).toBe('push');
+    expect(env.LIST_SERVER_PORT).toBe(3000);
+    expect(env.DATA_DIR).toBe('./data');
+  });
+
+  it('should require Radarr settings in push mode', () => {
+    const mockConsoleError = jest.spyOn(console, 'error').mockImplementation();
+    const mockExit = jest.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit called');
+    });
+    process.env = { ...originalEnv, SYNC_MODE: 'push' };
+    delete process.env.RADARR_API_KEY;
+
+    expect(() => require('./env')).toThrow('process.exit called');
+    expect(mockConsoleError).toHaveBeenCalledWith(expect.stringContaining('RADARR_API_KEY'));
+
+    mockExit.mockRestore();
+    mockConsoleError.mockRestore();
+  });
+
+  it('should not require Radarr settings in list mode', () => {
+    process.env = { ...originalEnv, SYNC_MODE: 'list', LIST_SERVER_PORT: '8080', DATA_DIR: '/data' };
+    delete process.env.RADARR_API_URL;
+    delete process.env.RADARR_API_KEY;
+    delete process.env.RADARR_QUALITY_PROFILE;
+
+    const env = require('./env').default;
+
+    expect(env.SYNC_MODE).toBe('list');
+    expect(env.RADARR_API_KEY).toBeUndefined();
+    expect(env.LIST_SERVER_PORT).toBe(8080);
+    expect(env.DATA_DIR).toBe('/data');
+  });
+
+  it('should reject an unknown sync mode', () => {
+    const mockConsoleError = jest.spyOn(console, 'error').mockImplementation();
+    const mockExit = jest.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit called');
+    });
+    process.env = { ...originalEnv, SYNC_MODE: 'pull' };
+
+    expect(() => require('./env')).toThrow('process.exit called');
+    expect(mockConsoleError).toHaveBeenCalledWith('- SYNC_MODE: Must be "push" or "list"');
+
+    mockExit.mockRestore();
+    mockConsoleError.mockRestore();
+  });
+
+  it('should reject an invalid list server port', () => {
+    const mockConsoleError = jest.spyOn(console, 'error').mockImplementation();
+    const mockExit = jest.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit called');
+    });
+    process.env = { ...originalEnv, LIST_SERVER_PORT: '70000' };
+
+    expect(() => require('./env')).toThrow('process.exit called');
+
+    mockExit.mockRestore();
+    mockConsoleError.mockRestore();
+  });
 });

@@ -1,4 +1,5 @@
 import { getMovie } from './movie';
+import { resetMovieCache } from './cache';
 
 // Mock the logger to avoid console output during tests
 jest.mock('../util/logger', () => ({
@@ -14,6 +15,7 @@ global.fetch = jest.fn();
 describe('movie scraper', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    resetMovieCache();
   });
 
   describe('getMovie', () => {
@@ -242,6 +244,43 @@ describe('movie scraper', () => {
       const result = await getMovie('/film/movie/');
 
       expect(result.publishedYear).toBeNull();
+    });
+  });
+  describe('cache', () => {
+    const html = (tmdbLink: string) => `
+      <h1 class="primaryname">The Matrix</h1>
+      <div data-resolvable-poster-path="{&quot;postered&quot;:{&quot;uid&quot;:&quot;film:12345&quot;}}"></div>
+      ${tmdbLink}
+    `;
+
+    const respond = (body: string) =>
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, text: async () => body });
+
+    it('only fetches a film page once', async () => {
+      respond(html('<a data-track-action="TMDB" href="https://www.themoviedb.org/movie/603">TMDB</a>'));
+
+      const first = await getMovie('/film/the-matrix/');
+      const second = await getMovie('/film/the-matrix/');
+
+      expect(second).toEqual(first);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('refetches films without a tmdb id', async () => {
+      respond(html(''));
+
+      await getMovie('/film/a-tv-show/');
+      await getMovie('/film/a-tv-show/');
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('serves films seeded from saved state without fetching', async () => {
+      const saved = { id: 1, name: 'Saved', slug: '/film/saved/', tmdbId: '1', imdbId: null, publishedYear: null };
+      resetMovieCache([saved]);
+
+      expect(await getMovie('/film/saved/')).toBe(saved);
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 });

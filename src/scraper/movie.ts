@@ -2,12 +2,18 @@ import * as cheerio from 'cheerio';
 import { fetchPage } from './fetch';
 import { LETTERBOXD_BASE_URL, LetterboxdMovie } from ".";
 import logger from '../util/logger';
+import { cacheMovie, getCachedMovie } from './cache';
 
 /**
  * Obtain details of a movie.
  * @param link - This is the 'data-film-link' property on the movie div in letterboxd.
  */
 export async function getMovie(link: string): Promise<LetterboxdMovie> {
+    const cached = getCachedMovie(link);
+    if (cached) {
+        return cached;
+    }
+
     const movieUrl = new URL(link, LETTERBOXD_BASE_URL).toString();
 
     const response = await fetchPage(movieUrl);
@@ -16,7 +22,9 @@ export async function getMovie(link: string): Promise<LetterboxdMovie> {
     }
 
     const html = await response.text();
-    return extractMovieFromHtml(link, html);
+    const movie = extractMovieFromHtml(link, html);
+    cacheMovie(movie);
+    return movie;
 }
 
 function extractMovieFromHtml(slug: string, html: string): LetterboxdMovie {

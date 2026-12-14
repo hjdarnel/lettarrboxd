@@ -28,6 +28,7 @@ jest.mock('../util/logger', () => ({
 
 // Mock env
 jest.mock('../util/env', () => ({
+  SYNC_MODE: 'push',
   RADARR_API_URL: 'http://localhost:7878',
   RADARR_API_KEY: 'test-key',
   RADARR_QUALITY_PROFILE: 'HD-1080p',
